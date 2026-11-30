@@ -35,7 +35,7 @@ jobs:
       - name: Set up just
         uses: extractions/setup-just@v3
         with:
-          just-version: '1.40.0'
+          just-version: '1.59.0'
 
       - name: Restore dependencies
         run: just install
