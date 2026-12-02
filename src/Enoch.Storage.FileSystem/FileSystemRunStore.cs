@@ -326,22 +326,41 @@ public sealed partial class FileSystemRunStore : IRunStore, IDisposable
         foreach (var directory in Directory.GetDirectories(runs).Where(path => Path.GetFileName(path) != ".staging"))
         {
             ct.ThrowIfCancellationRequested();
-            var manifest = await Locked(Path.GetFileName(directory), async path =>
+            var name = Path.GetFileName(directory);
+            if (!IdPattern.IsMatch(name))
             {
-                var missing = InitialFiles.Where(name => !File.Exists(Path.Combine(path, name))).ToArray();
-                if (missing.Length > 0)
-                {
-                    reportWarning($"Excluded incomplete run '{Path.GetFileName(path)}' from discovery; missing {string.Join(", ", missing)}. Repair or quarantine this bundle before retrying.");
-                    return null;
-                }
-                return await ReadJson<RunManifest>(Path.Combine(path, "manifest.json"), ct);
-            }, ct);
+                reportWarning($"Excluded directory '{name}' from discovery; its name is not a valid run id. Move it outside runs/ if it is not a run bundle.");
+                continue;
+            }
+            var manifest = await DiscoverManifest(name, ct);
             if (manifest is not null)
             {
                 manifests.Add(manifest);
             }
         }
         return manifests.OrderByDescending(manifest => manifest.CreatedAt).ToList();
+    }
+    async Task<RunManifest?> DiscoverManifest(string id, CancellationToken ct)
+    {
+        try
+        {
+            return await Locked(id, async path =>
+            {
+                var missing = InitialFiles.Where(name => !File.Exists(Path.Combine(path, name))).ToArray();
+                if (missing.Length > 0)
+                {
+                    reportWarning($"Excluded incomplete run '{id}' from discovery; missing {string.Join(", ", missing)}. Repair or quarantine this bundle before retrying.");
+                    return null;
+                }
+                return await ReadJson<RunManifest>(Path.Combine(path, "manifest.json"), ct);
+            }, ct);
+        }
+        // One damaged or unreadable bundle must not hide every other run; direct reads keep reporting it.
+        catch (Exception error) when (error is EnochException { Code: "storage_corrupt" } or UnauthorizedAccessException)
+        {
+            reportWarning($"Excluded unreadable run '{id}' from discovery ({(error as EnochException)?.Code ?? "unreadable"}: {error.Message}). Repair or quarantine this bundle; direct reads still report the failure.");
+            return null;
+        }
     }
     async Task<(string, RunManifest)> Existing(string id, CancellationToken ct)
     {
