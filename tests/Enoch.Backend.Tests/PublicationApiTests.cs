@@ -156,6 +156,29 @@ public sealed class PublicationApiTests
         Assert.False(Directory.Exists(Path.Combine(data, "runs", "unknown-run")));
     }
 
+    [Fact]
+    public async Task Run_index_lists_valid_runs_beside_foreign_and_corrupt_directories()
+    {
+        var data = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        await using var factory = new EnochApiFactory(data);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "test-token");
+        foreach (var runId in new[] { "listed", "corrupt" })
+        {
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/v1/publish/runs", new { title = runId, request = true, runId })).StatusCode);
+        }
+        Directory.CreateDirectory(Path.Combine(data, "runs", "listed.bak"));
+        await File.WriteAllTextAsync(Path.Combine(data, "runs", "corrupt", "manifest.json"), "{");
+
+        var index = await client.GetAsync("/api/v1/runs");
+
+        Assert.Equal(HttpStatusCode.OK, index.StatusCode);
+        using var runs = JsonDocument.Parse(await index.Content.ReadAsStringAsync());
+        Assert.Equal(["listed"], runs.RootElement.EnumerateArray().Select(run => run.GetProperty("id").GetString()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/runs/listed.bak")).StatusCode);
+        Assert.Equal(HttpStatusCode.InternalServerError, (await client.GetAsync("/api/v1/runs/corrupt")).StatusCode);
+    }
+
     private static async Task AssertPublicationResponse(HttpResponseMessage response, long sequence, string state)
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
