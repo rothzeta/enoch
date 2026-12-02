@@ -34,8 +34,10 @@ restore/auth and preserved-volume upgrade also passed. Evidence:
 [complete final operational rerun](../TASK_LOGS.md#complete-final-production-image-operational-rerun)
 and [preserved local-instance upgrade/CLI](../TASK_LOGS.md#preserved-local-instance-upgrade-and-actual-cli-verification).
 The checked candidate runs at `http://127.0.0.1:32768`, preserving the original
-named volume and publisher token. Source changes remain uncommitted; local
-verification does not claim hosted publication of this candidate.
+named volume and publisher token. Source changes were uncommitted at that point;
+they were later committed as `8583cf4` and tagged `v0.1.0` (see the
+[release preparation log](../TASK_LOGS.md#requested-local-stop-and-release-preparation)).
+Local verification does not claim hosted publication of this candidate.
 Issue closure remains an orchestrator action, separate from checkpoint status.
 
 The first final Docker restoration exposed an optional-directory compatibility

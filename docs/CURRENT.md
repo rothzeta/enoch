@@ -1,7 +1,35 @@
 # Current state
 
-As of 2026-10-03. The latest quality audit inspected `6db50c0`, including
-repository quality tooling and a formatting baseline.
+As of 2026-12-02. `main` is at `c11faeb` (Renovate PRs #8–#25 merged through
+2026-11-30). An independent review on 2026-12-02 checked the application source
+and the live service; see [its task log](TASK_LOGS.md#2026-12-02-independent-review-follow-up).
+The sections below the 2026-12-02 status keep their original dates.
+
+## Status on 2026-12-02
+
+- **Runtime support:** the solution still targets .NET 8, which reached end of
+  support on 2026-11-10 (ENOCH-034). The move to .NET 10 LTS is proposed, not
+  started.
+- **Live service:** `https://enoch.iyrin.men` was observed up on 2026-12-02.
+  Unauthenticated reads return the proxy's 401; an unauthenticated
+  `POST /api/v1/publish/...` returns Enoch's own `unauthorized` problem JSON, so
+  the publish route reaches the application past the proxy's human
+  authentication. Which image runs there was not determined. This is the first
+  recorded observation of the live estate; it is not a full deployment check.
+- **Run index:** [PR #27](https://github.com/rothzeta/enoch/pull/27) makes
+  discovery skip, with an operator warning, directories that are not valid run
+  IDs and bundles whose manifest is malformed or unreadable (ENOCH-032). Before
+  it, one such entry failed the whole index with 400 or 500. Direct reads keep
+  their errors. Verified locally with Docker; not yet merged or deployed.
+- **Open storage defect:** a slow artifact upload holds its run lock and blocks
+  the index (ENOCH-033).
+- **Dependencies:** Renovate PR #26 (Prettier 3.10.1) failed `format-check`; a
+  formatting-only commit was pushed to it on 2026-12-02. Digest pinning is
+  configured but not in effect (ENOCH-036).
+- **Integrations:** nothing publishes to Enoch yet. The
+  [proposed follow-up plan](plans/2026-12-02-755adcff-review-follow-up.md)
+  defers a first, one-way integration until the fixes, a bundle format version
+  and human-readable rendering exist.
 
 ## Delivered application
 
@@ -52,7 +80,8 @@ layout, competing-owner rejection, exact publication read-back and quiesced
 backup/restore of 14 canonical files with checksums. This first S1/S2/S5/006 image was subsequently upgraded to the final verified
 candidate at the same local address, as recorded below.
 
-The live proxy estate remains unverified. Local quiescent backup restoration
+As of 2026-10-03 the live proxy estate was unverified (see the 2026-12-02
+status above for the first observation). Local quiescent backup restoration
 was actually verified, including the corrected final recovery/resource image
 described below. The deployment note retains its separate provenance.
 
@@ -108,7 +137,9 @@ PRs use Renovate-managed squash automerge; major and other updates stay manual.
 Security alerts bypass the schedule/cooldown and retain the same update-type
 merge policy. Releases without timestamps cannot pass the cooldown. Actions and
 Docker digest pinning are enabled. `just renovate-check` uses the pinned official
-validator in a separate Node 24 Docker environment. README badges link CI,
+validator in a separate Node 24 Docker environment. As of 2026-12-02 the digest
+pin PR had not been created, so pinning is configured but not in effect
+(ENOCH-036). README badges link CI,
 version tags, and the dependency dashboard.
 
 GitHub `main` protection now requires up-to-date PRs, successful `check` and
@@ -127,10 +158,14 @@ See the [maintenance task log](TASK_LOGS.md#2026-10-10-renovate-and-github-contr
 All 21 application review defects ENOCH-001 through ENOCH-021 are resolved,
 together with the accepted backup/restore and regression gaps ENOCH-028/031.
 The canonical [PROBLEMS](PROBLEMS.md) register preserves the remaining feature
-and deployment gaps. Only the orchestrator clears entries after recorded evidence
+and deployment gaps. The 2026-12-02 independent review added defects
+ENOCH-032 to ENOCH-036 and gaps ENOCH-037 to ENOCH-041, and found the eight
+earlier gaps still valid. Only the orchestrator clears entries after recorded evidence
 and independent review; detailed historical observations remain in the task log.
 
 ## Planned work
 
 The [plans index](plans/README.md) records the accepted stabilization plan as
 implemented. Remaining feature/deployment gaps require separate accepted work.
+The [review follow-up plan](plans/2026-12-02-755adcff-review-follow-up.md) is
+proposed, not accepted.
