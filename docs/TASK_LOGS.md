@@ -2,6 +2,113 @@
 
 Record dated work, evidence, and limitations here. Plans and standalone tasks follow [ADR-0002](adr/0002-plan-filenames.md) and [ADR-0003](adr/0003-implementation-plan-writing.md); this note records their actual execution.
 
+## 2026-12-02 Independent review follow-up
+
+Scope: act on an independent review of Enoch made on 2026-12-02. The review read
+the source at `ea3432e`; local `main` was then 18 commits behind GitHub. This
+follow-up fast-forwarded to `c11faeb` (Renovate PRs #8–#25, which touch only the
+workflow, `global.json`, UI dependencies and test project references) and
+rechecked each finding there. The owner asked for every easy one-step fix to be
+made and everything else recorded. Governing plan:
+[review follow-up](plans/2026-12-02-755adcff-review-follow-up.md) (proposed).
+
+### Review observations
+
+These probes were run by the reviewer, not repeated in this follow-up:
+
+- The local image from the 2026-10-03 verified candidate, on a loopback port with
+  throwaway data: creating `runs/probe1.bak` made `GET /api/v1/runs` return 400
+  `invalid_id`; a 3 MB artifact upload throttled to 200 kB/s held
+  `GET /api/v1/runs` for 12.4 s (2 ms afterwards); the process ran as `uid=0`;
+  `/` carried no CSP, `X-Frame-Options` or `Referrer-Policy` header; path probes
+  with `..%2F`, `.staging` and `a%2Fb` returned 400.
+- Six unauthenticated requests to `https://enoch.iyrin.men` (status code and error
+  body only): reads returned the proxy's 401; `POST /api/v1/publish/...` returned
+  Enoch's own `unauthorized` problem JSON. The running image was not identified.
+- GitHub: hosted CI on `main` was green for PR #25 on 2026-11-30; PR #26 failed
+  `format-check`; the Dependency Dashboard (issue #2) lists the digest-pin PR
+  under "Awaiting Schedule".
+
+Source findings rechecked at `c11faeb`, with their new or existing entries in
+[PROBLEMS](PROBLEMS.md):
+
+| Finding                                                                                                                        | Source at `c11faeb`                                                          | Entry     |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | --------- |
+| Non-ID directory or malformed manifest fails the whole index                                                                   | `FileSystemRunStore.cs:326-337`                                              | ENOCH-032 |
+| Artifact body streamed inside the per-run lock; index takes each lock                                                          | `FileSystemRunStore.cs:448-467`, `:329`                                      | ENOCH-033 |
+| .NET 8 past end of support (2026-11-10)                                                                                        | `global.json` (8.0.428), every `.csproj` (`net8.0`), `Dockerfile:9,15`       | ENOCH-034 |
+| Container runs as root; no `USER` or `HEALTHCHECK`                                                                             | `Dockerfile`                                                                 | ENOCH-035 |
+| README claims digest pinning; workflow uses `@v4`/`@v3` tags and the Dockerfile floating tags                                  | `.github/workflows/container.yml`, `Dockerfile:2,9,15`                       | ENOCH-036 |
+| No format version in the bundle; request, plan, result and event data untyped                                                  | `Models.cs:19`; two event layouts in `FileSystemRunStore.History.cs:226-255` | ENOCH-037 |
+| One shared publisher token (constant-time compare is correct); any holder can choose run IDs and finish any run; no rate limit | `Program.cs:43-50`, `Models.cs:12`                                           | ENOCH-038 |
+| Public deployment note lists the internal address, host names, OpenBao path and bypass routing                                 | `docs/exploitation/deployment.md:7-35`                                       | ENOCH-039 |
+| Every detail read re-reads all plans and events; no per-run count or size caps; UI polls every 7 s                             | `FileSystemRunStore.cs:124-147`, `App.vue:101`                               | ENOCH-040 |
+| No browser security headers                                                                                                    | `Program.cs`                                                                 | ENOCH-041 |
+| Commit path renames without fsync (`WriteAtomic`, journal staging and replay)                                                  | `FileSystemRunStore.cs:176-183`, `FileSystemRunStore.Publication.cs`         | none      |
+
+The fsync finding is not a new entry: power-loss durability is already
+documented as unclaimed. All eight earlier gaps remain valid. New evidence:
+ENOCH-027 is now observed live (unauthenticated reads get the proxy's 401, so
+`enoch read` cannot read production); ENOCH-024 — `/api/v1/runs/{id}/bundle`
+returns the same JSON as `/api/v1/runs/{id}`; ENOCH-025 — no paging or filters,
+made worse by ENOCH-032/033; ENOCH-029 — `RunService` is still a pass-through
+and unregistered; ENOCH-022/030 — every non-file tab is one `<pre>` of JSON and
+tabs use `aria-pressed` buttons with raw ISO timestamps. No entry was cleared.
+
+Stale documentation corrected: README's digest-pinning claim, CURRENT's
+"live proxy estate remains unverified" and the stabilization plan's
+"Source changes remain uncommitted" (committed as `8583cf4`, tagged `v0.1.0`).
+
+### ENOCH-032 fix
+
+Changed `src/Enoch.Storage.FileSystem/FileSystemRunStore.cs`: discovery skips a
+directory whose name does not match the run ID pattern, and skips a run whose
+discovery fails with `storage_corrupt` or `UnauthorizedAccessException`, each
+with an operator warning. Direct reads still validate IDs and still report
+corruption. `publication_pending` during discovery still fails the index,
+because it signals a storage fault that recovery could not complete. This
+replaces the stabilization rule that a malformed complete manifest is an
+explicit discovery failure; `docs/exploitation/deployment.md` now says so.
+
+Regressions in `tests/Enoch.Backend.Tests/FileSystemRunStoreTests.cs` (non-ID
+names `probe1.bak`, `lost+found`, `-leading-dash`, `copy of run`; manifests `{`
+and `null`; no warning for `.staging`) and
+`tests/Enoch.Backend.Tests/PublicationApiTests.cs` (HTTP index beside a `.bak`
+directory and a corrupt manifest; direct reads return 400 and 500). The earlier
+test `Corrupt_complete_manifest_is_not_silently_excluded_from_index` asserted
+the replaced rule and was replaced.
+
+### Executed verification
+
+Docker tooling, `mcr.microsoft.com/dotnet/sdk:8.0` (SDK 8.0.428, digest
+`sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5`) and
+`node:22-alpine`; no `global.json` change.
+
+| Check                         | Command                                                                     | Result                                                                                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Restore                       | `ENOCH_TOOLING=docker just install`                                         | Passed. `npm ci` reported 8 advisories (7 moderate, 1 critical in `cross-spawn`); `npm audit --omit=dev` reports 0, so all are build tooling. |
+| Regressions before the fix    | `dotnet test tests/Enoch.Backend.Tests --filter …` through `bin/enoch-tool` | 7 failed for the reported reasons (`invalid_id`, `storage_corrupt`, HTTP 500); 3 passed (existing incomplete-bundle cases and `.staging`).    |
+| Store and API suites after it | same project, `FileSystemRunStoreTests` and `PublicationApiTests`           | 60 passed.                                                                                                                                    |
+| Full gate                     | `ENOCH_TOOLING=docker just format`, then `ENOCH_TOOLING=docker just check`  | Passed: formatting, analyzers with 0 warnings and 0 errors, types, builds, lint, 132 backend, 21 client/CLI, 17 UI and 11 operations tests.   |
+
+### PR #26 (Prettier 3.10.1)
+
+The hosted failure was `format-check` on `src/Enoch.Ui/src/App.vue` only. In a
+separate worktree of `renovate/prettier-3.x`, `npm ci` and Prettier 3.10.1
+`--write .` changed only that file: closing tags of adjacent inline elements are
+no longer split across lines, which adds no whitespace. Prettier `--check`,
+ESLint, `vue-tsc` and 17 UI tests passed. Pushed as `81fe82a` to the PR branch;
+its hosted checks were pending when this entry was written.
+
+### Limitations
+
+No live request was made in this follow-up; live statements rely on the
+reviewer's probes above. ENOCH-033 was not reproduced here. The production-image
+operations check (`just operations-check`) was not run for ENOCH-032. Hosted CI
+for PR #27 was pending when this entry was written. Not done, by instruction:
+the .NET 10 migration, the ENOCH-033 lock fix, the non-root container change and
+any change to the live deployment.
+
 ## 2026-10-10 Renovate and GitHub controls
 
 The Renovate installation opened onboarding PR

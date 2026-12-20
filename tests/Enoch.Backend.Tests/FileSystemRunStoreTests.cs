@@ -139,15 +139,52 @@ public sealed class FileSystemRunStoreTests
         public CyclicRequest Self => this;
     }
 
-    [Fact]
-    public async Task Corrupt_complete_manifest_is_not_silently_excluded_from_index()
+    [Theory]
+    [InlineData("{")]
+    [InlineData("null")]
+    public async Task Corrupt_complete_manifest_is_excluded_from_index_with_a_warning(string manifest)
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        using var store = new FileSystemRunStore(root);
+        var warnings = new List<string>();
+        using var store = new FileSystemRunStore(root, warnings.Add);
+        await store.StartAsync(new("unaffected", true, "unaffected"));
         await store.StartAsync(new("corrupt", true, "corrupt"));
-        await File.WriteAllTextAsync(Path.Combine(root, "runs", "corrupt", "manifest.json"), "{");
-        var error = await Assert.ThrowsAsync<EnochException>(() => store.ListAsync());
+        await File.WriteAllTextAsync(Path.Combine(root, "runs", "corrupt", "manifest.json"), manifest);
+        Assert.Equal("unaffected", Assert.Single(await store.ListAsync()).Id);
+        Assert.Contains(warnings, warning => warning.Contains("'corrupt'", StringComparison.Ordinal) && warning.Contains("storage_corrupt", StringComparison.Ordinal));
+        var error = await Assert.ThrowsAsync<EnochException>(() => store.GetAsync("corrupt"));
         Assert.Equal("storage_corrupt", error.Code);
+    }
+
+    [Theory]
+    [InlineData("probe1.bak")]
+    [InlineData("lost+found")]
+    [InlineData("-leading-dash")]
+    [InlineData("copy of run")]
+    public async Task Directories_that_are_not_run_ids_are_excluded_from_index(string name)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var warnings = new List<string>();
+        using var store = new FileSystemRunStore(root, warnings.Add);
+        await store.StartAsync(new("unaffected", true, "unaffected"));
+        Directory.CreateDirectory(Path.Combine(root, "runs", name));
+        Assert.Equal("unaffected", Assert.Single(await store.ListAsync()).Id);
+        Assert.Contains(warnings, warning => warning.Contains($"'{name}'", StringComparison.Ordinal));
+        Assert.True(Directory.Exists(Path.Combine(root, "runs", name)));
+        var error = await Assert.ThrowsAsync<EnochException>(() => store.GetAsync(name));
+        Assert.Equal("invalid_id", error.Code);
+    }
+
+    [Fact]
+    public async Task Index_discovery_does_not_warn_about_the_reserved_staging_directory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var warnings = new List<string>();
+        using var store = new FileSystemRunStore(root, warnings.Add);
+        await store.StartAsync(new("unaffected", true, "unaffected"));
+        Assert.True(Directory.Exists(Path.Combine(root, "runs", ".staging")));
+        Assert.Equal("unaffected", Assert.Single(await store.ListAsync()).Id);
+        Assert.Empty(warnings);
     }
 
     [Theory]

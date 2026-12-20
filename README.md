@@ -49,8 +49,10 @@ creation window. Validate configuration changes with `just renovate-check`
 
 GitHub's dependency graph and Dependabot alerts supply security advisories to
 Renovate. Renovate owns dependency update PRs; enabling alerts does not require
-enabling a second bot's automatic security PRs. GitHub Actions and container images
-are pinned by digest through Renovate PRs.
+enabling a second bot's automatic security PRs. Renovate is configured to pin
+GitHub Actions and container images by digest, but as of 2026-12-02 that pin PR
+had not been created, so the workflow and Dockerfile still use floating tags
+(ENOCH-036 in [PROBLEMS](docs/PROBLEMS.md)).
 
 `main` is the default integration branch. Feature and Renovate branches are
 temporary PR branches and are deleted after merging. GitHub protection requires
