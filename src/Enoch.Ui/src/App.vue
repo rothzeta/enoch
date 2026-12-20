@@ -134,14 +134,12 @@ onUnmounted(() => {
         @click="openRun(String(run.id))"
       >
         <div>
-          <strong>{{ run.title || run.id }}</strong
-          ><small>{{ run.id }}</small>
+          <strong>{{ run.title || run.id }}</strong><small>{{ run.id }}</small>
         </div>
         <div class="run-meta">
           <span :class="['pill', String(run.state || '').toLowerCase()]">{{
             label(run.state || 'unknown')
-          }}</span
-          ><time :datetime="run.updatedAt || run.createdAt">{{
+          }}</span><time :datetime="run.updatedAt || run.createdAt">{{
             run.updatedAt || run.createdAt || ''
           }}</time>
         </div>
@@ -182,8 +180,7 @@ onUnmounted(() => {
           ><div v-if="files?.length" class="artifact-list">
             <section v-for="artifact in files" :key="artifact.id" class="artifact-card">
               <div class="artifact-head">
-                <strong>{{ artifact.name }}</strong
-                ><a
+                <strong>{{ artifact.name }}</strong><a
                   :href="
                     tab === 'evidence'
                       ? evidenceDownloadUrl(detail.id, artifact.id)
